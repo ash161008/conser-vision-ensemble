@@ -186,3 +186,58 @@ def test_data_readme_filenames_match_model_scores():
     documented = set(re.findall(r"(\w+_fold\w+)\.csv", layout))
     scored = set(pd.read_csv(data / "model_scores.csv")["model"])
     assert documented and documented <= scored
+
+
+# --- bad prediction files --------------------------------------------------
+
+def _load_one(tmp_path, fmt, df):
+    pred_dir = tmp_path / "predictions"
+    pred_dir.mkdir()
+    df.to_csv(pred_dir / "bad.csv", index_label="id")
+    return load.load_preds(pred_dir, fmt)
+
+
+def test_duplicate_id_rejected(tmp_path, fmt):
+    df = _random_preds(seed=5)
+    with pytest.raises(ValueError, match=r"bad\.csv.*duplicate.*ZJ000003"):
+        _load_one(tmp_path, fmt, pd.concat([df, df.loc[["ZJ000003"]]]))
+
+
+def test_extra_id_rejected(tmp_path, fmt):
+    df = _random_preds(seed=5, index=IDS + ["ZJ999999"])
+    with pytest.raises(ValueError, match=r"bad\.csv.*not in the submission.*ZJ999999"):
+        _load_one(tmp_path, fmt, df)
+
+
+def test_extra_class_column_rejected(tmp_path, fmt):
+    df = _random_preds(seed=5).assign(elephant=0.0)
+    with pytest.raises(ValueError, match=r"bad\.csv.*unexpected columns.*elephant"):
+        _load_one(tmp_path, fmt, df)
+
+
+def test_missing_id_column_rejected(tmp_path, fmt):
+    pred_dir = tmp_path / "predictions"
+    pred_dir.mkdir()
+    _random_preds(seed=5).to_csv(pred_dir / "bad.csv", index_label="image")
+    with pytest.raises(ValueError, match=r"bad\.csv.*no id column"):
+        load.load_preds(pred_dir, fmt)
+
+
+@pytest.mark.parametrize("value, message", [
+    (np.nan, "NaN or infinite"),
+    (np.inf, "NaN or infinite"),
+    ("oops", "NaN or infinite"),
+    (-0.1, r"outside \[0, 1\]"),
+    (1.1, r"outside \[0, 1\]"),
+    (0.0, "do not sum to 1"),
+])
+def test_bad_value_names_the_file_and_row(tmp_path, fmt, value, message):
+    df = _random_preds(seed=5).astype(object)
+    df.loc["ZJ000007", "hog"] = value
+    with pytest.raises(ValueError, match=rf"bad\.csv.*{message}.*ZJ000007"):
+        _load_one(tmp_path, fmt, df)
+
+
+def test_rounding_in_saved_probabilities_is_accepted(tmp_path, fmt):
+    """The real fold files are float32, with row sums up to 2.1e-7 from 1."""
+    _load_one(tmp_path, fmt, _random_preds(seed=5).astype(np.float32))

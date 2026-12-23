@@ -20,6 +20,9 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+# Fold CSVs hold float32 values, so rows sum to 1 only to about 2e-7.
+ROW_SUM_TOL = 1e-6
+
 
 def load_submission_format(path: Path) -> pd.DataFrame:
     """Read submission_format.csv - the canonical row and column order."""
@@ -33,6 +36,24 @@ def load_submission_format(path: Path) -> pd.DataFrame:
         "submission format: %d rows x %d classes", len(fmt), fmt.shape[1]
     )
     return fmt
+
+
+def _check_values(df: pd.DataFrame, name: str) -> pd.DataFrame:
+    """Raise if any row is not a valid probability distribution."""
+    values = df.apply(pd.to_numeric, errors="coerce")
+    checks = [
+        ("NaN or infinite values", ~np.isfinite(values).all(axis=1)),
+        ("values outside [0, 1]", ((values < 0) | (values > 1)).any(axis=1)),
+        ("probabilities that do not sum to 1",
+         (values.sum(axis=1) - 1).abs() > ROW_SUM_TOL),
+    ]
+    for problem, bad in checks:
+        if bad.any():
+            raise ValueError(
+                f"{name}: {problem} in {int(bad.sum())} row(s), "
+                f"ids such as {df.index[bad][:5].tolist()}"
+            )
+    return values
 
 
 def load_preds(pred_dir: Path, submission_format: pd.DataFrame) -> dict:
@@ -52,7 +73,10 @@ def load_preds(pred_dir: Path, submission_format: pd.DataFrame) -> dict:
     preds = {}
 
     for fp in files:
-        df = pd.read_csv(fp, index_col="id")
+        df = pd.read_csv(fp)
+        if "id" not in df.columns:
+            raise ValueError(f"{fp.name} has no id column")
+        df = df.set_index("id")
 
         missing_cols = set(columns) - set(df.columns)
         if missing_cols:
@@ -60,6 +84,23 @@ def load_preds(pred_dir: Path, submission_format: pd.DataFrame) -> dict:
                 f"{fp.name} is missing expected class columns: {sorted(missing_cols)}"
             )
 
+        extra_cols = set(df.columns) - set(columns)
+        if extra_cols:
+            raise ValueError(f"{fp.name} has unexpected columns: {sorted(extra_cols)}")
+
+        duplicated = df.index[df.index.duplicated()]
+        if len(duplicated):
+            raise ValueError(
+                f"{fp.name} has duplicate ids such as {duplicated[:5].tolist()}")
+
+        extra_ids = df.index.difference(index)
+        if len(extra_ids):
+            raise ValueError(
+                f"{fp.name} has ids not in the submission format, such as "
+                f"{extra_ids[:5].tolist()}"
+            )
+
+        df = _check_values(df, fp.name)
         aligned = df.reindex(index=index, columns=columns)
 
         n_nan = int(aligned.isna().sum().sum())
