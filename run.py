@@ -100,6 +100,10 @@ def main():
 
     log.info("=== done in %.1fs | %d submission(s) written ===",
              time.time() - t0, len(results))
+    if len(results) < len(targets):
+        log.error("%d of %d strategies failed",
+                  len(targets) - len(results), len(targets))
+        return 1
     return 0
 
 

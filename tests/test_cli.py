@@ -106,3 +106,19 @@ def test_extra_score_rows_are_ignored(data_dir):
     proc, out = run_cli(data_dir)
     assert proc.returncode == 0
     pd.testing.assert_frame_equal(out, expected)
+
+
+# --- --strategy all --------------------------------------------------------
+
+def test_strategy_all_succeeds_when_every_strategy_does(data_dir):
+    proc, _ = run_cli(data_dir, "--strategy", "all")
+    assert proc.returncode == 0
+    assert len(list((data_dir.parent / "out").glob("submission_*.csv"))) == 5
+
+
+def test_strategy_all_fails_if_any_strategy_fails(data_dir):
+    """--prune-at 0.1 removes every model, so only the pruned strategies fail."""
+    proc, _ = run_cli(data_dir, "--strategy", "all", "--prune-at", "0.1")
+    assert proc.returncode != 0
+    assert "2 of 5 strategies failed" in proc.stderr
+    assert len(list((data_dir.parent / "out").glob("submission_*.csv"))) == 3
