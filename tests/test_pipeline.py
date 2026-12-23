@@ -5,6 +5,7 @@ columns, which are the bugs that would silently corrupt a submission.
     pytest -q
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -174,3 +175,14 @@ def test_full_pipeline_passes_validation(preds, scores, fmt):
     blended, members = blend.build(preds, scores, "geometric_pruned")
     assert validate.validate(blended, fmt)
     assert len(members) == 2, "model_2 (1.10) should be pruned at 0.95"
+
+
+# --- documentation ---------------------------------------------------------
+
+def test_data_readme_filenames_match_model_scores():
+    """Following data/README.md must give files the scores file recognises."""
+    data = Path(__file__).parent.parent / "data"
+    layout = (data / "README.md").read_text().split("predictions/", 1)[1]
+    documented = set(re.findall(r"(\w+_fold\w+)\.csv", layout))
+    scored = set(pd.read_csv(data / "model_scores.csv")["model"])
+    assert documented and documented <= scored
