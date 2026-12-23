@@ -82,7 +82,7 @@ def load_scores(path: Path, model_names) -> pd.Series:
     """Per-model validation log-loss, used for weighting and pruning.
 
     Returns None if the file does not exist; only simple_average can run then.
-    Models absent from the file fall back to equal weighting.
+    Raises if a loaded model has no score. Extra score rows are ignored.
     """
     if not path.exists():
         logger.warning(
@@ -90,10 +90,11 @@ def load_scores(path: Path, model_names) -> pd.Series:
         return None
 
     scores = pd.read_csv(path).set_index("model")["log_loss"]
-    unknown = [m for m in model_names if m not in scores.index]
-    if unknown:
-        logger.warning("no score for %s - weighting these equally", unknown)
-        for m in unknown:
-            scores[m] = scores.mean()
+    unscored = [m for m in model_names if m not in scores.dropna().index]
+    if unscored:
+        raise ValueError(
+            f"no score for {unscored} in {path}. Model names are the prediction "
+            "filenames without .csv"
+        )
 
     return scores.reindex(list(model_names))

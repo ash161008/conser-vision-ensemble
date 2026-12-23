@@ -82,3 +82,27 @@ def test_simple_average_works_without_a_scores_file(data_dir):
     proc, out = run_cli(data_dir, "--strategy", "simple_average")
     assert proc.returncode == 0
     assert out.shape == (len(IDS), len(CLASSES))
+
+
+def test_loaded_model_without_a_score_is_an_error(data_dir):
+    write_scores(data_dir, {"model_0": 0.80, "model_1": 0.90})
+    proc, out = run_cli(data_dir)
+    assert proc.returncode != 0
+    assert "no score for" in proc.stderr and "model_2" in proc.stderr
+    assert out is None
+
+
+def test_blank_score_is_an_error(data_dir):
+    write_scores(data_dir, {**SCORES, "model_2": None})
+    proc, out = run_cli(data_dir)
+    assert proc.returncode != 0
+    assert "no score for" in proc.stderr and "model_2" in proc.stderr
+    assert out is None
+
+
+def test_extra_score_rows_are_ignored(data_dir):
+    _, expected = run_cli(data_dir)
+    write_scores(data_dir, {**SCORES, "not_loaded": 0.10})
+    proc, out = run_cli(data_dir)
+    assert proc.returncode == 0
+    pd.testing.assert_frame_equal(out, expected)
