@@ -10,3 +10,5 @@ jobs:
           python-version: '3.11'
       - run: pip install -r requirements.txt
       - run: pytest -q
+      - name: Run the synthetic example
+        run: python run.py --data-dir examples/synthetic --strategy all
