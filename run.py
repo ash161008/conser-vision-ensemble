@@ -58,8 +58,6 @@ def main():
     fmt_path = data_dir / "submission_format.csv"
     scores_path = data_dir / "model_scores.csv"
 
-    config.POWER, config.PRUNE_AT = args.power, args.prune_at
-
     log.info("=== Conser-vision ensemble pipeline ===")
     log.info("data dir: %s", data_dir)
 
@@ -79,7 +77,8 @@ def main():
     for strategy in targets:
         log.info("--- %s ---", strategy)
         try:
-            blended, members = blend.build(preds, scores, strategy)
+            blended, members = blend.build(
+                preds, scores, strategy, power=args.power, prune_at=args.prune_at)
             validate.validate(blended, fmt)
         except (ValueError, validate.ValidationError) as e:
             log.error("%s failed: %s", strategy, e)

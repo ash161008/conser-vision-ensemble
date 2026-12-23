@@ -1,0 +1,65 @@
+"""Tests that run the real command line, the way a user would."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+REPO = Path(__file__).parent.parent
+CLASSES = ["antelope_duiker", "bird", "blank", "civet_genet",
+           "hog", "leopard", "monkey_prosimian", "rodent"]
+IDS = [f"ZJ{i:06d}" for i in range(20)]
+SCORES = {"model_0": 0.80, "model_1": 0.90, "model_2": 1.10}
+
+
+@pytest.fixture
+def data_dir(tmp_path):
+    """Three synthetic models with scores 0.80, 0.90 and 1.10."""
+    pred_dir = tmp_path / "data" / "predictions"
+    pred_dir.mkdir(parents=True)
+    for i, name in enumerate(SCORES):
+        p = np.random.default_rng(i).dirichlet(np.ones(len(CLASSES)), len(IDS))
+        pd.DataFrame(p, index=IDS, columns=CLASSES).to_csv(
+            pred_dir / f"{name}.csv", index_label="id")
+    pd.DataFrame(0.125, index=IDS, columns=CLASSES).to_csv(
+        tmp_path / "data" / "submission_format.csv", index_label="id")
+    write_scores(tmp_path / "data", SCORES)
+    return tmp_path / "data"
+
+
+def write_scores(data_dir, scores):
+    pd.Series(scores, name="log_loss").to_csv(
+        data_dir / "model_scores.csv", index_label="model")
+
+
+def run_cli(data_dir, *args):
+    """Run run.py. Returns (completed process, output DataFrame or None)."""
+    out = data_dir.parent / "out" / "sub.csv"
+    out.unlink(missing_ok=True)
+    proc = subprocess.run(
+        [sys.executable, str(REPO / "run.py"), "--data-dir", str(data_dir),
+         "--out", str(out), *args],
+        capture_output=True, text=True)
+    return proc, pd.read_csv(out, index_col="id") if out.exists() else None
+
+
+# --- --power and --prune-at ------------------------------------------------
+
+def test_power_flag_changes_the_blend(data_dir):
+    _, equal = run_cli(data_dir, "--strategy", "weighted", "--power", "0")
+    _, steep = run_cli(data_dir, "--strategy", "weighted", "--power", "8")
+    _, simple = run_cli(data_dir, "--strategy", "simple_average")
+    np.testing.assert_allclose(equal, simple, atol=1e-12)
+    assert np.abs(steep - equal).values.max() > 1e-3
+
+
+def test_prune_at_flag_changes_the_members(data_dir):
+    default, _ = run_cli(data_dir)
+    loose, _ = run_cli(data_dir, "--prune-at", "2.0")
+    strict, _ = run_cli(data_dir, "--prune-at", "0.85")
+    assert "members: 2" in default.stderr
+    assert "members: 3" in loose.stderr
+    assert "members: 1" in strict.stderr

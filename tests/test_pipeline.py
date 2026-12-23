@@ -70,7 +70,7 @@ def test_output_shape_matches_submission_format(preds, fmt):
 # --- weighting and pruning -------------------------------------------------
 
 def test_inverse_loss_weights_favour_better_models(scores):
-    w = blend.inverse_loss_weights(scores)
+    w = blend.inverse_loss_weights(scores, power=2.0)
     assert w[0] > w[1] > w[2], "lower log-loss must earn a larger weight"
 
 

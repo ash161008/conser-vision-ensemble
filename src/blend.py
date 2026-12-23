@@ -48,12 +48,12 @@ def geometric(preds, names_subset, weights=None):
     return normalise(np.exp(log_avg))
 
 
-def inverse_loss_weights(scores, power=config.POWER):
+def inverse_loss_weights(scores, power):
     """Weight members by (1 / val_log_loss) ** power. Better members count more."""
     return (1.0 / np.asarray(scores, dtype=float)) ** power
 
 
-def prune(names, scores, threshold=config.PRUNE_AT):
+def prune(names, scores, threshold):
     """Drop members whose validation log-loss exceeds `threshold`."""
     kept = [k for k in names if scores[k] <= threshold]
     dropped = [k for k in names if k not in kept]
@@ -66,10 +66,11 @@ def prune(names, scores, threshold=config.PRUNE_AT):
     return kept, dropped
 
 
-def build(preds, scores, strategy=config.DEFAULT_STRATEGY):
+def build(preds, scores, strategy=config.DEFAULT_STRATEGY,
+          power=config.POWER, prune_at=config.PRUNE_AT):
     """Dispatch to a named strategy. Returns (blended_array, members_used)."""
     names = list(preds.keys())
-    inv_w = inverse_loss_weights(scores[names])
+    inv_w = inverse_loss_weights(scores[names], power)
 
     if strategy == "simple_average":
         return arithmetic(preds, names), names
@@ -78,16 +79,16 @@ def build(preds, scores, strategy=config.DEFAULT_STRATEGY):
         return arithmetic(preds, names, inv_w), names
 
     if strategy == "weighted_pruned":
-        kept, _ = prune(names, scores)
-        return arithmetic(preds, kept, inverse_loss_weights(scores[kept])), kept
+        kept, _ = prune(names, scores, prune_at)
+        return arithmetic(preds, kept, inverse_loss_weights(scores[kept], power)), kept
 
     if strategy == "geometric":
         return geometric(preds, names, inv_w), names
 
     if strategy == "geometric_pruned":
         # the 0.7644 configuration
-        kept, _ = prune(names, scores)
-        return geometric(preds, kept, inverse_loss_weights(scores[kept])), kept
+        kept, _ = prune(names, scores, prune_at)
+        return geometric(preds, kept, inverse_loss_weights(scores[kept], power)), kept
 
     raise ValueError(
         f"unknown strategy {strategy!r}. Available: simple_average, weighted, "
