@@ -70,10 +70,15 @@ def build(preds, scores, strategy=config.DEFAULT_STRATEGY,
           power=config.POWER, prune_at=config.PRUNE_AT):
     """Dispatch to a named strategy. Returns (blended_array, members_used)."""
     names = list(preds.keys())
-    inv_w = inverse_loss_weights(scores[names], power)
 
     if strategy == "simple_average":
         return arithmetic(preds, names), names
+
+    if scores is None:
+        raise ValueError(
+            f"{strategy} needs model_scores.csv; only simple_average runs without it"
+        )
+    inv_w = inverse_loss_weights(scores[names], power)
 
     if strategy == "weighted":
         return arithmetic(preds, names, inv_w), names

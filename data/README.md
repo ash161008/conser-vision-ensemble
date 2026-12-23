@@ -8,8 +8,8 @@
         ├── ...
         └── dinov2_fold4.csv
 
-`model_scores.csv` drives inverse-loss weighting and pruning. Without it the
-pipeline falls back to equal weights and no pruning, and logs a warning.
+`model_scores.csv` drives inverse-loss weighting and pruning. Without it only
+`--strategy simple_average` runs; every other strategy stops with an error.
 
 Contents are gitignored - they are large and regenerable from the training
 notebooks.

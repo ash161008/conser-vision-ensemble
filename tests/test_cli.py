@@ -63,3 +63,22 @@ def test_prune_at_flag_changes_the_members(data_dir):
     assert "members: 2" in default.stderr
     assert "members: 3" in loose.stderr
     assert "members: 1" in strict.stderr
+
+
+# --- missing scores --------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "strategy", ["weighted", "weighted_pruned", "geometric", "geometric_pruned"])
+def test_scored_strategies_fail_without_a_scores_file(data_dir, strategy):
+    (data_dir / "model_scores.csv").unlink()
+    proc, out = run_cli(data_dir, "--strategy", strategy)
+    assert proc.returncode != 0
+    assert f"{strategy} needs model_scores.csv" in proc.stderr
+    assert out is None
+
+
+def test_simple_average_works_without_a_scores_file(data_dir):
+    (data_dir / "model_scores.csv").unlink()
+    proc, out = run_cli(data_dir, "--strategy", "simple_average")
+    assert proc.returncode == 0
+    assert out.shape == (len(IDS), len(CLASSES))

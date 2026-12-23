@@ -18,8 +18,7 @@ PREDICTIONS_DIR = DATA_DIR / "predictions"
 SUBMISSION_FORMAT = DATA_DIR / "submission_format.csv"
 
 # Optional: per-model validation log-loss, used for inverse-loss weighting and
-# pruning. CSV with columns: model,log_loss. If absent, models are weighted
-# equally and no pruning is applied.
+# pruning. CSV with columns: model,log_loss. If absent, only simple_average runs.
 MODEL_SCORES = DATA_DIR / "model_scores.csv"
 
 OUTPUT_DIR = Path(os.environ.get("CONSER_OUTPUT_DIR", BASE_DIR / "output"))

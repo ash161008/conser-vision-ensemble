@@ -81,14 +81,13 @@ def load_preds(pred_dir: Path, submission_format: pd.DataFrame) -> dict:
 def load_scores(path: Path, model_names) -> pd.Series:
     """Per-model validation log-loss, used for weighting and pruning.
 
-    Missing file, or models absent from it, fall back to equal weighting.
+    Returns None if the file does not exist; only simple_average can run then.
+    Models absent from the file fall back to equal weighting.
     """
     if not path.exists():
         logger.warning(
-            "no model_scores.csv at %s - falling back to equal weights, no pruning",
-            path,
-        )
-        return pd.Series(1.0, index=list(model_names))
+            "no model_scores.csv at %s - only simple_average can run", path)
+        return None
 
     scores = pd.read_csv(path).set_index("model")["log_loss"]
     unknown = [m for m in model_names if m not in scores.index]
