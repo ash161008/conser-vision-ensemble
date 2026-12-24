@@ -16,12 +16,22 @@ for DrivenData's Conser-vision practice competition, scored by log loss (lower i
 
 The simpler model set won: removing ConvNeXT helped, and so did calibration.
 
+Main weakness: only about half of the photos it calls blank are really blank, so it
+shouldn't be used to discard photos automatically.
+
 ```
 photo → MegaDetector crop → 5 DINOv2 models → geometric average → calibration → prediction
 ```
 
 The data is 16,488 labelled photos from 148 sites, and 4,464 test photos from other
 sites. There are eight classes: seven animal groups and blank.
+
+## Model
+
+Each model is a pretrained DINOv2-Base (with registers), fine-tuned end to end on crops
+resized to 252px: 1 epoch on the new layers, then 8 on the whole model. Training uses
+MixUp (0.4) and standard augmentation, and prediction uses test-time augmentation. The five
+site-grouped folds give five models, combined by a geometric average weighted by 1 / validation loss².
 
 ## Validation: split by site
 
