@@ -9,6 +9,7 @@
 
 import argparse
 import logging
+import math
 import sys
 import time
 from pathlib import Path
@@ -33,6 +34,15 @@ def setup_logging(verbose=False):
     )
 
 
+def power_value(text):
+    """Parse --power, rejecting values that would give meaningless weights."""
+    value = float(text)
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError(
+            f"must be a finite number, 0 or higher, got {text}")
+    return value
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -41,7 +51,7 @@ def parse_args():
     p.add_argument("--data-dir", type=Path, default=None,
                    help="overrides CONSER_DATA_DIR / config.DATA_DIR")
     p.add_argument("--out", type=Path, default=None, help="output CSV path")
-    p.add_argument("--power", type=float, default=config.POWER)
+    p.add_argument("--power", type=power_value, default=config.POWER)
     p.add_argument("--prune-at", type=float, default=config.PRUNE_AT)
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args()

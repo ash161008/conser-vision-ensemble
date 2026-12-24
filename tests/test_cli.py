@@ -56,6 +56,15 @@ def test_power_flag_changes_the_blend(data_dir):
     assert np.abs(steep - equal).values.max() > 1e-3
 
 
+@pytest.mark.parametrize("value", ["-1", "nan", "inf", "-inf"])
+@pytest.mark.parametrize("strategy", ["simple_average", "geometric_pruned"])
+def test_bad_power_is_rejected(data_dir, strategy, value):
+    proc, out = run_cli(data_dir, "--strategy", strategy, f"--power={value}")
+    assert proc.returncode != 0
+    assert "--power: must be a finite number, 0 or higher" in proc.stderr
+    assert out is None
+
+
 def test_prune_at_flag_changes_the_members(data_dir):
     default, _ = run_cli(data_dir)
     loose, _ = run_cli(data_dir, "--prune-at", "2.0")
