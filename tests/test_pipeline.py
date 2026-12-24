@@ -241,3 +241,29 @@ def test_bad_value_names_the_file_and_row(tmp_path, fmt, value, message):
 def test_rounding_in_saved_probabilities_is_accepted(tmp_path, fmt):
     """The real fold files are float32, with row sums up to 2.1e-7 from 1."""
     _load_one(tmp_path, fmt, _random_preds(seed=5).astype(np.float32))
+
+
+# --- bad scores files ------------------------------------------------------
+
+def _load_scores(tmp_path, *rows):
+    path = tmp_path / "model_scores.csv"
+    path.write_text("\n".join(["model,log_loss", *rows]) + "\n")
+    return load.load_scores(path, ["model_0", "model_1"])
+
+
+def test_unused_score_rows_never_matter(tmp_path):
+    out = _load_scores(tmp_path, "old,oops", "model_1,0.9", "old,-1", "old,0.5",
+                       "note,see log, not used", "model_0,0.8", "blank,")
+    assert out.to_dict() == {"model_0": 0.8, "model_1": 0.9}
+
+
+@pytest.mark.parametrize("second", ["0.9", "0.7"])
+def test_duplicate_score_rejected(tmp_path, second):
+    with pytest.raises(ValueError, match="more than one score for.*model_1"):
+        _load_scores(tmp_path, "model_0,0.8", "model_1,0.9", f"model_1,{second}")
+
+
+@pytest.mark.parametrize("value", ["oops", "nan", "inf", "-inf", "0", "-0.9", "1,10"])
+def test_bad_score_names_the_model(tmp_path, value):
+    with pytest.raises(ValueError, match="model_1.*positive, finite number"):
+        _load_scores(tmp_path, "model_0,0.8", f"model_1,{value}")

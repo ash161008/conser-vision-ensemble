@@ -12,6 +12,7 @@ becomes NaN, which the guard below turns into a hard failure rather than a
 quietly corrupt blend.
 """
 
+import csv
 import logging
 from pathlib import Path
 
@@ -123,19 +124,41 @@ def load_scores(path: Path, model_names) -> pd.Series:
     """Per-model validation log-loss, used for weighting and pruning.
 
     Returns None if the file does not exist; only simple_average can run then.
-    Raises if a loaded model has no score. Extra score rows are ignored.
+    Raises if a loaded model has no score, more than one, or one that is not a
+    positive, finite number. Rows for other models are ignored, whatever they hold.
     """
     if not path.exists():
         logger.warning(
             "no model_scores.csv at %s - only simple_average can run", path)
         return None
 
-    scores = pd.read_csv(path).set_index("model")["log_loss"]
-    unscored = [m for m in model_names if m not in scores.dropna().index]
+    model_names = list(model_names)
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        rows = [r for r in csv.DictReader(f) if r.get("model") in model_names]
+
+    scored = [r["model"] for r in rows if (r.get("log_loss") or "").strip()]
+    unscored = [m for m in model_names if m not in scored]
     if unscored:
         raise ValueError(
             f"no score for {unscored} in {path}. Model names are the prediction "
             "filenames without .csv"
         )
 
-    return scores.reindex(list(model_names))
+    scores = {}
+    for row in rows:
+        name, text = row["model"], row["log_loss"]
+        if name in scores:
+            raise ValueError(f"more than one score for {name} in {path}")
+        try:
+            value = float(text)
+        except (TypeError, ValueError):
+            value = np.nan
+        # DictReader puts surplus fields under None, e.g. "1,10" for 1.10.
+        if None in row or not np.isfinite(value) or value <= 0:
+            raise ValueError(
+                f"score for {name} in {path} must be one positive, finite number, "
+                f"got {','.join([text or '', *row.get(None, [])])!r}"
+            )
+        scores[name] = value
+
+    return pd.Series(scores).reindex(model_names)
