@@ -1,6 +1,6 @@
 """Blending strategies.
 
-`normalise`, `arithmetic` and `geometric` are lifted unchanged from the Task 5
+`normalise`, `arithmetic` and `geometric` are lifted unchanged from the ensembling
 notebook that produced the 0.7644 leaderboard score - only the module-level
 `P` dictionary has become an explicit argument.
 

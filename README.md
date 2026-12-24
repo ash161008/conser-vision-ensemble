@@ -25,7 +25,7 @@ sites. There are eight classes: seven animal groups and blank.
 
 ## Validation: split by site
 
-My first model used a random split. It scored 0.42 in validation and **1.92** on the
+An early model used a random split. It scored 0.42 in validation and **1.92** on the
 leaderboard. With a random split, photos from one camera land in both training and
 validation, so a model can score well by recognising the place.
 
@@ -80,8 +80,8 @@ accuracy is 74.7%.
 | Civet / genet | 2,423 | 0.46 | 84.3% | 8.6% |
 | Hog | 978 | 0.93 | 69.7% | 7.0% |
 
-The most common mistake is calling an animal blank. Rows are the true species, columns
-are the prediction:
+The most common mistake is calling an animal blank. That is 1,857 of the 4,170 errors (45%).
+Rows are the true species, columns are the prediction:
 
 | | Antelope | Bird | Blank | Civet | Hog | Leopard | Monkey | Rodent |
 |---|---|---|---|---|---|---|---|---|
@@ -170,6 +170,3 @@ or duplicate ids, bad probabilities and missing scores.
 ## Credits
 
 - **Cropping idea:** [pixel-process-dev/conservision](https://github.com/pixel-process-dev/conservision).
-- **Team:** _names and roles to be added._
-- **AI assistance:** I used Claude to review and fix the code, write tests, prepare the
-  rerun and analysis, and draft this README.

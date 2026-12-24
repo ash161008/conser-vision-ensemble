@@ -18,6 +18,6 @@ Each prediction filename, without `.csv`, must match a `model` value in
 is committed.
 
 The ten scores are each fold's validation log-loss, copied to 4 decimals from the
-Task 5 ensembling notebook. They are the weights behind the 0.7644 submission: with
+final ensembling notebook. They are the weights behind the 0.7644 submission: with
 them, the default command reproduces that file. An earlier version of this file
 held DINOv2 scores from a different training run.
