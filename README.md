@@ -54,14 +54,21 @@ predictions; the calibration and error analysis use the rerun.
 
 ## Calibration
 
-The averaged predictions were slightly underconfident. I fixed that with one number, a
-temperature, which sharpens every prediction without changing any photo's top species.
+The rerun's validation predictions were underconfident. I fitted one number on them, a
+temperature, and applied it to the original run's five-model average. It sharpens every
+prediction without changing any photo's top species. This assumes that calibration
+carries over from one run to another, and from single models to their average.
 
 - **Fitting:** I fitted it on four folds and scored the fifth, for each fold in turn. All
   five folds improved.
 - **Validation:** log loss went from 0.7828 to 0.7755 (with TTA). The 95% interval for the
   gain is -0.0038 to 0.0164, from resampling sites. It includes zero, so validation
   alone didn't prove the gain.
+- **Pooled scores:** over all photos together, the rerun scores 0.7892 without TTA, 0.7828
+  with TTA and 0.7755 after calibration. The fold means above differ because folds have
+  different sizes.
+- **Not fully independent:** the models behind the other four folds had trained on the
+  scored fold's sites.
 - **Final value:** 0.8795, fitted on all the validation photos. I submitted the result once.
 
 ## Where it goes wrong
@@ -93,6 +100,9 @@ Rows are the true species, columns are the prediction:
 | **Leopard** | 46 | 22 | 474 | 16 | 85 | **1,541** | 57 | 13 |
 | **Monkey** | 97 | 66 | 251 | 2 | 6 | 27 | **2,015** | 28 |
 | **Rodent** | 76 | 71 | 501 | 88 | 4 | 16 | 126 | **1,131** |
+
+Only 49.6% of the photos it calls blank are really blank, and 13% of animal photos are
+called blank. It shouldn't be used to discard photos automatically.
 
 **Cropped or not.** When the detector finds nothing, the model gets the full photo.
 
