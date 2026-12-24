@@ -48,6 +48,16 @@ def geometric(preds, names_subset, weights=None):
     return normalise(np.exp(log_avg))
 
 
+def apply_temperature(p, temperature):
+    """softmax(log(p) / temperature). Below 1 sharpens, above 1 softens.
+
+    The order of the classes in each row never changes.
+    """
+    log_p = np.log(p)
+    q = np.exp((log_p - log_p.max(axis=1, keepdims=True)) / temperature)
+    return q / q.sum(axis=1, keepdims=True)
+
+
 def inverse_loss_weights(scores, power):
     """Weight members by (1 / val_log_loss) ** power. Better members count more."""
     return (1.0 / np.asarray(scores, dtype=float)) ** power
@@ -104,7 +114,9 @@ def build(preds, scores, strategy=config.DEFAULT_STRATEGY,
 def diagnostics(blended):
     """Confidence diagnostics. Lower mean top-probability is usually safer for
     log-loss - it means the blend is less willing to bet everything on one class."""
+    # A very low temperature can leave exact zeros; 0 * log(0) counts as 0.
+    log_p = np.log(np.where(blended > 0, blended, 1.0))
     return {
         "mean_top_prob": float(blended.max(1).mean()),
-        "mean_entropy": float((-(blended * np.log(blended)).sum(1)).mean()),
+        "mean_entropy": float((-(blended * log_p).sum(1)).mean()),
     }

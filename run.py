@@ -43,6 +43,15 @@ def power_value(text):
     return value
 
 
+def temperature_value(text):
+    """Parse --temperature, rejecting values that can't rescale a probability."""
+    value = float(text)
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError(
+            f"must be a finite number above 0, got {text}")
+    return value
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -55,6 +64,8 @@ def parse_args():
                    help="load only prediction files matching this, e.g. 'dinov2_*'")
     p.add_argument("--power", type=power_value, default=config.POWER)
     p.add_argument("--prune-at", type=float, default=config.PRUNE_AT)
+    p.add_argument("--temperature", type=temperature_value, default=1.0,
+                   help="rescale the final blend; below 1 sharpens it (default: 1, no change)")
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args()
 
@@ -91,6 +102,8 @@ def main():
         try:
             blended, members = blend.build(
                 preds, scores, strategy, power=args.power, prune_at=args.prune_at)
+            if args.temperature != 1.0:
+                blended = blend.apply_temperature(blended, args.temperature)
             validate.validate(blended, fmt)
         except (ValueError, validate.ValidationError) as e:
             log.error("%s failed: %s", strategy, e)

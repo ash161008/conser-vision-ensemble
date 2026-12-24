@@ -159,3 +159,37 @@ def test_models_flag_fails_if_nothing_matches(data_dir):
     assert proc.returncode != 0
     assert "no prediction CSVs matching 'dinov2_*'" in proc.stderr
     assert out is None
+
+
+# --- --temperature ---------------------------------------------------------
+
+def test_temperature_rescales_the_final_blend(data_dir):
+    _, plain = run_cli(data_dir)
+    _, sharp = run_cli(data_dir, "--temperature", "0.8")
+    expected = plain ** (1 / 0.8)       # the same as softmax(log(p) / T)
+    expected = expected.div(expected.sum(axis=1), axis=0)
+    np.testing.assert_allclose(sharp, expected, rtol=0, atol=1e-12)
+    assert np.abs(sharp - plain).values.max() > 1e-3
+
+
+def test_temperature_defaults_to_no_change(data_dir):
+    out = data_dir.parent / "out" / "sub.csv"
+    run_cli(data_dir)
+    default = out.read_bytes()
+    run_cli(data_dir, "--temperature", "1.0")
+    assert out.read_bytes() == default
+
+
+def test_very_low_temperature_still_gives_valid_output(data_dir):
+    proc, out = run_cli(data_dir, "--temperature", "0.001")
+    assert proc.returncode == 0, proc.stderr
+    assert "nan" not in proc.stderr and "Warning" not in proc.stderr
+    np.testing.assert_allclose(out.sum(axis=1), 1.0)
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "nan", "inf"])
+def test_bad_temperature_is_rejected(data_dir, value):
+    proc, out = run_cli(data_dir, f"--temperature={value}")
+    assert proc.returncode != 0
+    assert "--temperature: must be a finite number above 0" in proc.stderr
+    assert out is None
