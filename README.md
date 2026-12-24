@@ -1,140 +1,175 @@
-# Conser-vision Ensemble Pipeline
+# Wildlife classification at unseen camera sites
 
 ![CI](https://github.com/ash161008/conser-vision-ensemble/actions/workflows/ci.yml/badge.svg)
 
-A reproducible batch pipeline that blends per-fold model predictions into a
-competition submission. Placed **12th** on the DrivenData Conser-vision wildlife
-camera-trap leaderboard (multi-class log-loss **0.7644**).
+This project names the animal in a camera-trap photo, or says the photo is blank. The
+hard part is that it is tested at camera sites the model has never seen. It was built
+for DrivenData's Conser-vision practice competition, scored by log loss (lower is better).
 
-This repository is the **blending and validation stage** of a larger computer
-vision pipeline, extracted from Kaggle notebooks and made runnable anywhere.
+**Best result: 0.7252 on the public leaderboard, from five DINOv2 models plus calibration.**
+
+| Submission | Public leaderboard |
+|---|---|
+| Blend of 8 models (5 DINOv2, 3 ConvNeXT) | 0.7644 |
+| DINOv2 only, 5 models | 0.7451 |
+| **DINOv2 only, calibrated** | **0.7252** |
+
+The simpler model set won: removing ConvNeXT helped, and so did calibration.
 
 ```
-raw camera-trap images
-        │
-        ▼
-  MegaDetector v5          detect the animal, crop to the highest-confidence box
-        │
-        ▼
-  ConvNeXT-Base-22k        5-fold, site-grouped
-  DINOv2-Base              5-fold, site-grouped
-        │
-        ▼
-  10 fold prediction CSVs  ◄── this repository starts here
-        │
-        ▼
-  align → weight → prune → blend → validate
-        │
-        ▼
-  submission.csv
+photo → MegaDetector crop → 5 DINOv2 models → geometric average → calibration → prediction
 ```
 
-## Why the blending stage is its own pipeline
+The data is 16,488 labelled photos from 148 sites, and 4,464 test photos from other
+sites. There are eight classes: seven animal groups and blank.
 
-In production, models are expensive to run. They are typically executed as batch
-jobs that write predictions to intermediate files; a separate, cheap, frequently
-re-run pipeline then aligns, combines and validates those files. That separation
-is what this repository implements. The blend runs in under a second on CPU and
-can be re-run with different strategies without touching a GPU.
+## Validation: split by site
 
-## Quick start
+My first model used a random split. It scored 0.42 in validation and **1.92** on the
+leaderboard. With a random split, photos from one camera land in both training and
+validation, so a model can score well by recognising the place.
+
+I switched to five folds grouped by site, so no site is in both training and validation.
+The next submission scored 1.36 in validation and 1.79 on the leaderboard, a much
+smaller gap. The model changed too, and a gap remained, so shared sites may not explain
+all of it.
+
+## DINOv2 vs ConvNeXT
+
+Validation log loss on the same five folds, without test-time augmentation (TTA):
+
+| Fold | ConvNeXT-Base | DINOv2-Base | DINOv2 rerun |
+|---|---|---|---|
+| 0 | 0.8126 | 0.6880 | 0.6447 |
+| 1 | 0.9067 | 0.7930 | 0.8056 |
+| 2 | 1.0908 | 0.8321 | 0.8472 |
+| 3 | 1.0396 | 0.8397 | 0.8314 |
+| 4 | 0.8544 | 0.7157 | 0.7519 |
+| **Mean** | **0.9408** | **0.7737** | **0.7762** |
+
+Our DINOv2 setup beat our ConvNeXT setup on every fold. I later reran DINOv2 to save its
+validation predictions, which the first run didn't keep. Single folds moved by up to
+0.043, but the mean barely changed. The leaderboard scores use the first run's
+predictions; the calibration and error analysis use the rerun.
+
+## Calibration
+
+The averaged predictions were slightly underconfident. I fixed that with one number, a
+temperature, which sharpens every prediction without changing any photo's top species.
+
+- **Fitting:** I fitted it on four folds and scored the fifth, for each fold in turn. All
+  five folds improved.
+- **Validation:** log loss went from 0.7828 to 0.7755 (with TTA). The 95% interval for the
+  gain is -0.0038 to 0.0164, from resampling sites. It includes zero, so validation
+  alone didn't prove the gain.
+- **Final value:** 0.8795, fitted on all the validation photos. I submitted the result once.
+
+## Where it goes wrong
+
+These are the rerun's validation predictions with TTA, before calibration. Overall
+accuracy is 74.7%.
+
+| Species | Photos | Log loss | Accuracy | Share of all loss |
+|---|---|---|---|---|
+| Rodent | 2,013 | 1.13 | 56.2% | 17.7% |
+| Leopard | 2,254 | 0.99 | 68.4% | 17.4% |
+| Antelope / duiker | 2,474 | 0.67 | 77.3% | 12.8% |
+| Blank | 2,213 | 0.74 | 82.6% | 12.8% |
+| Bird | 1,641 | 0.98 | 71.1% | 12.4% |
+| Monkey / prosimian | 2,492 | 0.58 | 80.9% | 11.3% |
+| Civet / genet | 2,423 | 0.46 | 84.3% | 8.6% |
+| Hog | 978 | 0.93 | 69.7% | 7.0% |
+
+The most common mistake is calling an animal blank. Rows are the true species, columns
+are the prediction:
+
+| | Antelope | Bird | Blank | Civet | Hog | Leopard | Monkey | Rodent |
+|---|---|---|---|---|---|---|---|---|
+| **Antelope** | **1,912** | 53 | 240 | 26 | 22 | 16 | 123 | 82 |
+| **Bird** | 63 | **1,166** | 222 | 10 | 1 | 42 | 116 | 21 |
+| **Blank** | 67 | 27 | **1,829** | 31 | 8 | 50 | 87 | 114 |
+| **Civet** | 21 | 6 | 111 | **2,042** | 4 | 14 | 2 | 223 |
+| **Hog** | 94 | 2 | 58 | 48 | **682** | 47 | 42 | 5 |
+| **Leopard** | 46 | 22 | 474 | 16 | 85 | **1,541** | 57 | 13 |
+| **Monkey** | 97 | 66 | 251 | 2 | 6 | 27 | **2,015** | 28 |
+| **Rodent** | 76 | 71 | 501 | 88 | 4 | 16 | 126 | **1,131** |
+
+**Cropped or not.** When the detector finds nothing, the model gets the full photo.
+
+| Model input | Photos | Log loss | Accuracy | Share of all loss |
+|---|---|---|---|---|
+| Cropped | 11,620 | 0.55 | 84.2% | 49.4% |
+| Full photo | 4,868 | 1.34 | 52.0% | 50.6% |
+
+Of the full photos, 2,868 contain an animal. The model gets only 25% of those right, and
+they carry 42% of all the loss. (In 262 of the 4,868, the detector did find something,
+but its box filled the photo.)
+
+That looks like a detection problem, but finding more animals didn't clearly help. A
+newer detector (MegaDetector v6) raised detection from 72.1% to 85.1% of training photos.
+My notes from a short one-fold test put the gain at only 0.0143 log loss, with almost no
+change in accuracy. I don't know the cause of these errors.
+
+## Limits
+
+- All the leaderboard scores come from one public leaderboard.
+- I picked the 8-model blend using leaderboard feedback, so its 0.7644 may be flattering.
+- ConvNeXT ran at 320px, which may have held it back. This compares two setups, not two
+  model families.
+- The model may have learned that an uncropped photo means blank. I haven't tested this.
+- Some labels look doubtful. Among the worst errors are photos with no obvious animal.
+- I also tried EVA-02 and SpeciesNet, but those tests changed several things at once, so
+  they don't show which model is better.
+
+## Run it
+
+The example uses made-up data and needs no downloads:
 
 ```bash
 pip install -r requirements.txt
-
-# place fold CSVs in data/predictions/ - see data/README.md for the layout
-python run.py                          # geometric_pruned, the 0.7644 configuration
-python run.py --strategy all           # write every strategy for comparison
-python run.py --data-dir /mnt/preds --out sub.csv
-pytest -q                              # 16 tests
+python run.py --data-dir examples/synthetic --strategy all
+pytest -q
 ```
 
-## Engineering decisions
+For real data, put the prediction files in `data/` as described in
+[data/README.md](data/README.md). They aren't in this repo. Each command below rebuilds
+one submission from the original files:
 
-**Alignment is a join, not a stack.** Fold CSVs come from separate training runs
-and are not guaranteed to share row or column order. Stacking them positionally
-would average model A's `bird` column with model B's `blank` column and still
-emit a valid-looking submission. Every fold is reindexed onto
-`submission_format.csv`'s index and columns, so combination happens by image id
-and species name. Any id present in one file and absent from another becomes
-NaN, which `src/load.py` raises on rather than silently blending.
+```bash
+python run.py                                                           # 0.7644
+python run.py --models "dinov2_*"                                       # 0.7451
+python run.py --models "dinov2_*" --temperature 0.8795031686496911      # 0.7252
+```
 
-Two tests cover exactly this — `test_shuffled_ids_are_realigned_not_stacked`
-and `test_shuffled_columns_are_realigned` — because it is the failure mode that
-produces a wrong answer without producing an error.
+To repeat the analysis on saved validation predictions:
 
-**Geometric mean over arithmetic.** Arithmetic averaging is forgiving of
-disagreement: if one model says 0.9 and another 0.1, the average is 0.5. The
-geometric mean gives 0.3, so a class needs support from most members to survive.
-That suppresses confident single-model errors, which is what log-loss punishes
-hardest. On this data it was worth roughly 0.02 over arithmetic weighting.
+```bash
+python -m analysis.calibrate --oof oof_tta.csv
+python -m analysis.errors --oof oof_tta.csv --flags photo_flags.csv --out-dir output/errors
+```
 
-The trade-off is real and documented in the tests: the geometric mean is not
-globally "less confident". By moving mass off contested classes it often ends up
-*more* peaked on the consensus class. The win is specifically about crushing
-classes that only one member supports.
+The calibration interval moves by about 0.0002 with the random draw; this command prints
+-0.0036 to 0.0164.
 
-**Inverse-log-loss weighting with pruning.** Members are weighted by
-`(1 / val_log_loss) ** 2` and any member above 0.95 validation log-loss is
-dropped entirely. This removes the two weakest ConvNeXT folds, leaving 8 of 10
-members. Both the exponent and the threshold live in `config.py`.
+## What ran where
 
-**Validation gates before writing.** Shape against the submission format, no
-NaNs, all values in [0, 1], every row summing to 1. These began as inline
-notebook asserts; as a module they run identically from the CLI and the test
-suite, and a failure names the offending rows instead of raising a bare
-`AssertionError`.
-
-**Configuration is centralised.** Paths, weighting exponent and prune threshold
-live in `config.py`, overridable by environment variable or CLI flag. Nothing in
-`src/` knows where the data lives.
-
-## Results
-
-| Strategy | Members | Leaderboard |
+| Code | Where it runs | Rerun since cleaning? |
 |---|---|---|
-| Simple average | 10 | — |
-| Inverse-loss weighted (arithmetic) | 10 | 0.7857 |
-| Geometric mean | 10 | 0.7818 |
-| **Geometric mean + pruning** | **8** | **0.7644** |
+| `training/crop.py` | Kaggle | **No.** Only the crop rules are tested, with a fake detector |
+| `training/train_dinov2.py` | Kaggle, T4 GPU | **No full run.** With a tiny stand-in model, it matched the original notebook's output |
+| `analysis/calibrate.py`, `analysis/errors.py` | Here, on a CPU | Yes, on the saved validation predictions |
+| `run.py`, `src/` | Here, on a CPU | Yes. It rebuilds all three submissions |
 
-Blending strategy mattered roughly ten times more than retraining individual
-members — a finding that only became visible because the strategies are cheap to
-compare in this form.
+The results above came from the original Kaggle notebooks. The ConvNeXT training code
+isn't included. Retraining gives slightly different predictions, so it won't reproduce
+the scores exactly.
 
-## Layout
+`run.py` matches files by photo id and class name, never by position. It stops on missing
+or duplicate ids, bad probabilities and missing scores.
 
-```
-config.py              paths and hyperparameters
-src/load.py            read fold CSVs, align to submission format, guard NaN
-src/blend.py           normalise / arithmetic / geometric, weighting, pruning
-src/validate.py        pre-submission gates
-run.py                 CLI entrypoint with per-stage logging
-tests/test_pipeline.py 16 tests
-```
+## Credits
 
-## Scope and honest limits
-
-- **This repository covers the blending stage only.** Detection (MegaDetector)
-  and training (ConvNeXT, DINOv2) ran as separate Kaggle notebooks; model
-  weights were not retained, only the fold predictions they produced.
-- **Validation used site-grouped k-fold.** Camera sites in the test set appear
-  nowhere in training. An early random split scored 0.42 in validation and 1.92
-  on the leaderboard — the gap was site leakage, and every subsequent split was
-  grouped by site.
-- **Diminishing returns were measured, not assumed.** Two further backbones were
-  trained and evaluated (EVA-02, and Google's camera-trap-specific SpeciesNet).
-  Neither improved the blend: EVA-02 scored 0.7685 blended in, SpeciesNet 0.7700.
-  Both were dropped. The two-model ensemble was already close to the ceiling of
-  this approach.
-- **The remaining bottleneck is detection, not classification.** Of the worst
-  out-of-fold errors, 23 of 25 were images where the detector found no animal at
-  all, so the classifier received a background crop and predicted `blank`. That
-  is a detection problem; no downstream classifier fixes it.
-- **Blend weights are heuristic, not learned.** `(1 / val_log_loss) ** 2` with a
-  0.95 prune threshold is a hand-tuned rule. The principled version would
-  optimise a weight vector directly against log-loss on out-of-fold predictions.
-  That was not possible here: the original training runs saved test predictions
-  only, not the held-out fold predictions needed to fit weights against labels.
-  Saving OOF alongside test predictions is the first change I would make if
-  repeating this.
+- **Cropping idea:** [pixel-process-dev/conservision](https://github.com/pixel-process-dev/conservision).
+- **Team:** _names and roles to be added._
+- **AI assistance:** I used Claude to review and fix the code, write tests, prepare the
+  rerun and analysis, and draft this README.
