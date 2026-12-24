@@ -39,6 +39,26 @@ def load_submission_format(path: Path) -> pd.DataFrame:
     return fmt
 
 
+def _check_field_counts(path: Path) -> None:
+    """Raise if any row has more or fewer fields than the header.
+
+    pandas accepts some of these: if every row has one extra field, it takes
+    the first as the index and carries on.
+    """
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        reader = csv.reader(f)
+        try:
+            header = next(reader, [])
+            for row in reader:
+                if row and len(row) != len(header):
+                    raise ValueError(
+                        f"{path.name}, line {reader.line_num}: {len(row)} fields, "
+                        f"but the header has {len(header)}"
+                    )
+        except csv.Error as e:
+            raise ValueError(f"{path.name}, line {reader.line_num}: {e}") from e
+
+
 def _check_values(df: pd.DataFrame, name: str) -> pd.DataFrame:
     """Raise if any row is not a valid probability distribution."""
     values = df.apply(pd.to_numeric, errors="coerce")
@@ -74,6 +94,7 @@ def load_preds(pred_dir: Path, submission_format: pd.DataFrame) -> dict:
     preds = {}
 
     for fp in files:
+        _check_field_counts(fp)
         df = pd.read_csv(fp)
         if "id" not in df.columns:
             raise ValueError(f"{fp.name} has no id column")

@@ -243,6 +243,37 @@ def test_rounding_in_saved_probabilities_is_accepted(tmp_path, fmt):
     _load_one(tmp_path, fmt, _random_preds(seed=5).astype(np.float32))
 
 
+def _load_lines(tmp_path, fmt, edit):
+    """Write a valid file, change its lines with `edit`, then load it."""
+    pred_dir = tmp_path / "predictions"
+    pred_dir.mkdir()
+    lines = _random_preds(seed=5).to_csv(index_label="id").splitlines()
+    (pred_dir / "bad.csv").write_text("\n".join(edit(lines)) + "\n")
+    return load.load_preds(pred_dir, fmt)
+
+
+@pytest.mark.parametrize("edit, line", [
+    # An unnamed 0, 1, 2... column: pandas silently takes it as the index.
+    (lambda ls: ls[:1] + [f"{i},{l}" for i, l in enumerate(ls[1:])], 2),
+    (lambda ls: ls[:4] + [ls[4] + ",0.0"] + ls[5:], 5),
+    (lambda ls: ls[:4] + [ls[4].rsplit(",", 1)[0]] + ls[5:], 5),
+], ids=["extra index column", "one long row", "one short row"])
+def test_wrong_field_count_names_the_file_and_line(tmp_path, fmt, edit, line):
+    with pytest.raises(ValueError, match=rf"bad\.csv, line {line}: .*fields"):
+        _load_lines(tmp_path, fmt, edit)
+
+
+def test_unclosed_quote_names_the_file(tmp_path, fmt):
+    """A stray quote swallows the rest of the file into one oversized field."""
+    with pytest.raises(ValueError, match=r"bad\.csv.*field larger"):
+        _load_lines(tmp_path, fmt,
+                    lambda ls: ls[:4] + ['"' + ls[4]] + ls[5:] * 100)
+
+
+def test_blank_line_at_the_end_is_accepted(tmp_path, fmt):
+    _load_lines(tmp_path, fmt, lambda ls: ls + [""])
+
+
 # --- bad scores files ------------------------------------------------------
 
 def _load_scores(tmp_path, *rows):
