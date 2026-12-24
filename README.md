@@ -47,7 +47,7 @@ Validation log loss on the same five folds, without test-time augmentation (TTA)
 | 4 | 0.8544 | 0.7157 | 0.7519 |
 | **Mean** | **0.9408** | **0.7737** | **0.7762** |
 
-Our DINOv2 setup beat our ConvNeXT setup on every fold. I later reran DINOv2 to save its
+The DINOv2 setup beat the ConvNeXT setup on every fold. I later reran DINOv2 to save its
 validation predictions, which the first run didn't keep. Single folds moved by up to
 0.043, but the mean barely changed. The leaderboard scores use the first run's
 predictions; the calibration and error analysis use the rerun.
@@ -136,9 +136,12 @@ For real data, put the prediction files in `data/` as described in
 one submission from the original files:
 
 ```bash
-python run.py                                                           # 0.7644
-python run.py --models "dinov2_*"                                       # 0.7451
-python run.py --models "dinov2_*" --temperature 0.8795031686496911      # 0.7252
+# 0.7644
+python run.py --out output/blend.csv
+# 0.7451
+python run.py --models "dinov2_*" --out output/dinov2.csv
+# 0.7252
+python run.py --models "dinov2_*" --temperature 0.8795031686496911 --out output/dinov2_calibrated.csv
 ```
 
 To repeat the analysis on saved validation predictions:
