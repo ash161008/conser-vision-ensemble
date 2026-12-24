@@ -274,6 +274,20 @@ def test_blank_line_at_the_end_is_accepted(tmp_path, fmt):
     _load_lines(tmp_path, fmt, lambda ls: ls + [""])
 
 
+
+# --- bad submission format -------------------------------------------------
+
+@pytest.mark.parametrize("text, message", [
+    ("id,bird,hog\nA,0,0\nB,0,0\nA,0,0\n", "duplicate ids.*'A'"),
+    ("id,bird,hog\nA,0,0\n,0,0\n", "1 row.*no id"),
+    ("image,bird,hog\nA,0,0\n", "no id column"),
+], ids=["duplicate id", "blank id", "no id column"])
+def test_bad_submission_format_names_the_file(tmp_path, text, message):
+    path = tmp_path / "submission_format.csv"
+    path.write_text(text)
+    with pytest.raises(ValueError, match=rf"submission_format\.csv.*{message}"):
+        load.load_submission_format(path)
+
 # --- bad scores files ------------------------------------------------------
 
 def _load_scores(tmp_path, *rows):

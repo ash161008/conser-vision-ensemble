@@ -33,7 +33,17 @@ def load_submission_format(path: Path) -> pd.DataFrame:
             f"submission_format.csv not found at {path}. "
             "Set CONSER_DATA_DIR or pass --data-dir."
         )
-    fmt = pd.read_csv(path, index_col="id")
+    fmt = pd.read_csv(path)
+    if "id" not in fmt.columns:
+        raise ValueError(f"{path.name} has no id column")
+    blank = int(fmt["id"].isna().sum())
+    if blank:
+        raise ValueError(f"{path.name} has {blank} row(s) with no id")
+    fmt = fmt.set_index("id")
+    duplicated = fmt.index[fmt.index.duplicated()]
+    if len(duplicated):
+        raise ValueError(
+            f"{path.name} has duplicate ids such as {duplicated[:5].tolist()}")
     logger.info(
         "submission format: %d rows x %d classes", len(fmt), fmt.shape[1]
     )
