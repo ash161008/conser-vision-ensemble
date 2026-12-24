@@ -18,3 +18,5 @@ venv/
 *.pth
 *.pt
 *.jpg
+/dinov2/
+/crops/
