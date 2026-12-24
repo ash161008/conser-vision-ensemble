@@ -1,0 +1,4 @@
+model,log_loss
+model_a_fold0_preds,0.80
+model_b_fold0_preds,0.90
+model_c_fold0_preds,1.10

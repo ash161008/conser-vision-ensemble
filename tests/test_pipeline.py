@@ -5,6 +5,7 @@ columns, which are the bugs that would silently corrupt a submission.
     pytest -q
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -70,7 +71,7 @@ def test_output_shape_matches_submission_format(preds, fmt):
 # --- weighting and pruning -------------------------------------------------
 
 def test_inverse_loss_weights_favour_better_models(scores):
-    w = blend.inverse_loss_weights(scores)
+    w = blend.inverse_loss_weights(scores, power=2.0)
     assert w[0] > w[1] > w[2], "lower log-loss must earn a larger weight"
 
 
@@ -174,3 +175,140 @@ def test_full_pipeline_passes_validation(preds, scores, fmt):
     blended, members = blend.build(preds, scores, "geometric_pruned")
     assert validate.validate(blended, fmt)
     assert len(members) == 2, "model_2 (1.10) should be pruned at 0.95"
+
+
+# --- documentation ---------------------------------------------------------
+
+def test_data_readme_filenames_match_model_scores():
+    """Following data/README.md must give files the scores file recognises."""
+    data = Path(__file__).parent.parent / "data"
+    layout = (data / "README.md").read_text().split("predictions/", 1)[1]
+    documented = set(re.findall(r"(\w+_fold\w+)\.csv", layout))
+    scored = set(pd.read_csv(data / "model_scores.csv")["model"])
+    assert documented and documented <= scored
+
+
+# --- bad prediction files --------------------------------------------------
+
+def _load_one(tmp_path, fmt, df):
+    pred_dir = tmp_path / "predictions"
+    pred_dir.mkdir()
+    df.to_csv(pred_dir / "bad.csv", index_label="id")
+    return load.load_preds(pred_dir, fmt)
+
+
+def test_duplicate_id_rejected(tmp_path, fmt):
+    df = _random_preds(seed=5)
+    with pytest.raises(ValueError, match=r"bad\.csv.*duplicate.*ZJ000003"):
+        _load_one(tmp_path, fmt, pd.concat([df, df.loc[["ZJ000003"]]]))
+
+
+def test_extra_id_rejected(tmp_path, fmt):
+    df = _random_preds(seed=5, index=IDS + ["ZJ999999"])
+    with pytest.raises(ValueError, match=r"bad\.csv.*not in the submission.*ZJ999999"):
+        _load_one(tmp_path, fmt, df)
+
+
+def test_extra_class_column_rejected(tmp_path, fmt):
+    df = _random_preds(seed=5).assign(elephant=0.0)
+    with pytest.raises(ValueError, match=r"bad\.csv.*unexpected columns.*elephant"):
+        _load_one(tmp_path, fmt, df)
+
+
+def test_missing_id_column_rejected(tmp_path, fmt):
+    pred_dir = tmp_path / "predictions"
+    pred_dir.mkdir()
+    _random_preds(seed=5).to_csv(pred_dir / "bad.csv", index_label="image")
+    with pytest.raises(ValueError, match=r"bad\.csv.*no id column"):
+        load.load_preds(pred_dir, fmt)
+
+
+@pytest.mark.parametrize("value, message", [
+    (np.nan, "NaN or infinite"),
+    (np.inf, "NaN or infinite"),
+    ("oops", "NaN or infinite"),
+    (-0.1, r"outside \[0, 1\]"),
+    (1.1, r"outside \[0, 1\]"),
+    (0.0, "do not sum to 1"),
+])
+def test_bad_value_names_the_file_and_row(tmp_path, fmt, value, message):
+    df = _random_preds(seed=5).astype(object)
+    df.loc["ZJ000007", "hog"] = value
+    with pytest.raises(ValueError, match=rf"bad\.csv.*{message}.*ZJ000007"):
+        _load_one(tmp_path, fmt, df)
+
+
+def test_rounding_in_saved_probabilities_is_accepted(tmp_path, fmt):
+    """The real fold files are float32, with row sums up to 2.1e-7 from 1."""
+    _load_one(tmp_path, fmt, _random_preds(seed=5).astype(np.float32))
+
+
+def _load_lines(tmp_path, fmt, edit):
+    """Write a valid file, change its lines with `edit`, then load it."""
+    pred_dir = tmp_path / "predictions"
+    pred_dir.mkdir()
+    lines = _random_preds(seed=5).to_csv(index_label="id").splitlines()
+    (pred_dir / "bad.csv").write_text("\n".join(edit(lines)) + "\n")
+    return load.load_preds(pred_dir, fmt)
+
+
+@pytest.mark.parametrize("edit, line", [
+    # An unnamed 0, 1, 2... column: pandas silently takes it as the index.
+    (lambda ls: ls[:1] + [f"{i},{l}" for i, l in enumerate(ls[1:])], 2),
+    (lambda ls: ls[:4] + [ls[4] + ",0.0"] + ls[5:], 5),
+    (lambda ls: ls[:4] + [ls[4].rsplit(",", 1)[0]] + ls[5:], 5),
+], ids=["extra index column", "one long row", "one short row"])
+def test_wrong_field_count_names_the_file_and_line(tmp_path, fmt, edit, line):
+    with pytest.raises(ValueError, match=rf"bad\.csv, line {line}: .*fields"):
+        _load_lines(tmp_path, fmt, edit)
+
+
+def test_unclosed_quote_names_the_file(tmp_path, fmt):
+    """A stray quote swallows the rest of the file into one oversized field."""
+    with pytest.raises(ValueError, match=r"bad\.csv.*field larger"):
+        _load_lines(tmp_path, fmt,
+                    lambda ls: ls[:4] + ['"' + ls[4]] + ls[5:] * 100)
+
+
+def test_blank_line_at_the_end_is_accepted(tmp_path, fmt):
+    _load_lines(tmp_path, fmt, lambda ls: ls + [""])
+
+
+
+# --- bad submission format -------------------------------------------------
+
+@pytest.mark.parametrize("text, message", [
+    ("id,bird,hog\nA,0,0\nB,0,0\nA,0,0\n", "duplicate ids.*'A'"),
+    ("id,bird,hog\nA,0,0\n,0,0\n", "1 row.*no id"),
+    ("image,bird,hog\nA,0,0\n", "no id column"),
+], ids=["duplicate id", "blank id", "no id column"])
+def test_bad_submission_format_names_the_file(tmp_path, text, message):
+    path = tmp_path / "submission_format.csv"
+    path.write_text(text)
+    with pytest.raises(ValueError, match=rf"submission_format\.csv.*{message}"):
+        load.load_submission_format(path)
+
+# --- bad scores files ------------------------------------------------------
+
+def _load_scores(tmp_path, *rows):
+    path = tmp_path / "model_scores.csv"
+    path.write_text("\n".join(["model,log_loss", *rows]) + "\n")
+    return load.load_scores(path, ["model_0", "model_1"])
+
+
+def test_unused_score_rows_never_matter(tmp_path):
+    out = _load_scores(tmp_path, "old,oops", "model_1,0.9", "old,-1", "old,0.5",
+                       "note,see log, not used", "model_0,0.8", "blank,")
+    assert out.to_dict() == {"model_0": 0.8, "model_1": 0.9}
+
+
+@pytest.mark.parametrize("second", ["0.9", "0.7"])
+def test_duplicate_score_rejected(tmp_path, second):
+    with pytest.raises(ValueError, match="more than one score for.*model_1"):
+        _load_scores(tmp_path, "model_0,0.8", "model_1,0.9", f"model_1,{second}")
+
+
+@pytest.mark.parametrize("value", ["oops", "nan", "inf", "-inf", "0", "-0.9", "1,10"])
+def test_bad_score_names_the_model(tmp_path, value):
+    with pytest.raises(ValueError, match="model_1.*positive, finite number"):
+        _load_scores(tmp_path, "model_0,0.8", f"model_1,{value}")

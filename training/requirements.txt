@@ -1,0 +1,9 @@
+# Versions from the saved Kaggle rerun.
+fastai==2.8.7
+fastcore==1.12.42
+timm==1.0.26
+torch==2.10.0
+torchvision==0.25.0
+scikit-learn==1.6.1
+numpy==2.0.2
+pandas==2.3.3

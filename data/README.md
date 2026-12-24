@@ -4,12 +4,20 @@
     ├── submission_format.csv     # from the competition - defines row/column order
     ├── model_scores.csv          # model,log_loss - one row per fold prediction file
     └── predictions/
-        ├── convnext_fold0.csv    # id + 8 species columns
+        ├── convnext_base_fold0_preds.csv   # id + 8 species columns
         ├── ...
-        └── dinov2_fold4.csv
+        └── dinov2_fold4_preds.csv
 
-`model_scores.csv` drives inverse-loss weighting and pruning. Without it the
-pipeline falls back to equal weights and no pruning, and logs a warning.
+`model_scores.csv` drives inverse-loss weighting and pruning. Without it only
+`--strategy simple_average` runs; every other strategy stops with an error.
 
-Contents are gitignored - they are large and regenerable from the training
-notebooks.
+Each prediction filename, without `.csv`, must match a `model` value in
+`model_scores.csv`.
+
+`submission_format.csv` and the prediction CSVs are gitignored. `model_scores.csv`
+is committed.
+
+The ten scores are each fold's validation log-loss, copied to 4 decimals from the
+final ensembling notebook. They are the weights behind the 0.7644 submission: with
+them, the default command reproduces that file. An earlier version of this file
+held DINOv2 scores from a different training run.
