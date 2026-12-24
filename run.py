@@ -51,6 +51,8 @@ def parse_args():
     p.add_argument("--data-dir", type=Path, default=None,
                    help="overrides CONSER_DATA_DIR / config.DATA_DIR")
     p.add_argument("--out", type=Path, default=None, help="output CSV path")
+    p.add_argument("--models", default="*", metavar="PATTERN",
+                   help="load only prediction files matching this, e.g. 'dinov2_*'")
     p.add_argument("--power", type=power_value, default=config.POWER)
     p.add_argument("--prune-at", type=float, default=config.PRUNE_AT)
     p.add_argument("-v", "--verbose", action="store_true")
@@ -73,7 +75,7 @@ def main():
 
     try:
         fmt = load.load_submission_format(fmt_path)
-        preds = load.load_preds(pred_dir, fmt)
+        preds = load.load_preds(pred_dir, fmt, args.models)
         scores = load.load_scores(scores_path, preds.keys())
     except (FileNotFoundError, ValueError) as e:
         log.error("ingestion failed: %s", e)

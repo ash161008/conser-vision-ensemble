@@ -14,6 +14,7 @@ quietly corrupt blend.
 
 import csv
 import logging
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import numpy as np
@@ -77,8 +78,11 @@ def _check_values(df: pd.DataFrame, name: str) -> pd.DataFrame:
     return values
 
 
-def load_preds(pred_dir: Path, submission_format: pd.DataFrame) -> dict:
-    """Load every prediction CSV in `pred_dir`, aligned to the submission format.
+def load_preds(pred_dir: Path, submission_format: pd.DataFrame,
+               pattern: str = "*") -> dict:
+    """Load the prediction CSVs in `pred_dir`, aligned to the submission format.
+
+    `pattern` is a wildcard matched against each filename, with or without .csv.
 
     Returns {model_name: ndarray of shape (n_images, n_classes)} where model_name
     is the filename stem.
@@ -89,6 +93,12 @@ def load_preds(pred_dir: Path, submission_format: pd.DataFrame) -> dict:
     files = sorted(pred_dir.glob("*.csv"))
     if not files:
         raise FileNotFoundError(f"no prediction CSVs found in {pred_dir}")
+
+    files = [f for f in files
+             if fnmatchcase(f.name, pattern) or fnmatchcase(f.stem, pattern)]
+    if not files:
+        raise FileNotFoundError(
+            f"no prediction CSVs matching {pattern!r} in {pred_dir}")
 
     index, columns = submission_format.index, submission_format.columns
     preds = {}

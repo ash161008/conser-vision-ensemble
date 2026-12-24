@@ -131,3 +131,31 @@ def test_strategy_all_fails_if_any_strategy_fails(data_dir):
     assert proc.returncode != 0
     assert "2 of 5 strategies failed" in proc.stderr
     assert len(list((data_dir.parent / "out").glob("submission_*.csv"))) == 3
+
+
+# --- --models --------------------------------------------------------------
+
+def test_models_flag_loads_only_matching_files(data_dir):
+    proc, out = run_cli(data_dir, "--models", "model_[01]", "--prune-at", "2.0")
+    (data_dir / "predictions" / "model_2.csv").unlink()
+    _, expected = run_cli(data_dir, "--prune-at", "2.0")
+    assert "members: 2" in proc.stderr
+    pd.testing.assert_frame_equal(out, expected)
+
+
+def test_models_flag_accepts_the_csv_suffix(data_dir):
+    proc, _ = run_cli(data_dir, "--models", "*_0.csv")
+    assert "members: 1" in proc.stderr
+
+
+def test_models_flag_ignores_files_it_did_not_choose(data_dir):
+    (data_dir / "predictions" / "broken.csv").write_text("not,a,prediction\n1,2\n")
+    proc, _ = run_cli(data_dir, "--models", "model_*")
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_models_flag_fails_if_nothing_matches(data_dir):
+    proc, out = run_cli(data_dir, "--models", "dinov2_*")
+    assert proc.returncode != 0
+    assert "no prediction CSVs matching 'dinov2_*'" in proc.stderr
+    assert out is None
