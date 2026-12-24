@@ -4,12 +4,14 @@
 notebook that produced the 0.7644 leaderboard score - only the module-level
 `P` dictionary has become an explicit argument.
 
-Why geometric beats arithmetic here: arithmetic averaging is forgiving of
-disagreement - if one model says 0.9 and another 0.1, the average is 0.5. The
-geometric mean gives 0.3, so a class needs support from most members to
-survive. That suppresses confident single-model errors, which is what log-loss
-punishes hardest. The risk is the mirror image: it can also suppress a correct
-minority opinion. On this data it was worth ~0.02 over arithmetic weighted.
+How geometric differs from arithmetic: both treat an even split the same. If one
+model gives a class 0.9 and another gives it 0.1 (two classes, equal weights), the
+arithmetic mean is 0.5. The geometric mean is 0.3 for each class, which is also 0.5
+once the row is rescaled to sum to 1. No majority is needed.
+
+They part when a model gives a class almost no chance. With 0.9 and 0.001, the
+arithmetic mean is 0.45 but the geometric result is about 0.09. A near-zero from
+one model can veto a class, whether that model is right or wrong.
 """
 
 import logging
