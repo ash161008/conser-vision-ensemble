@@ -13,3 +13,8 @@ venv/
 .DS_Store
 .idea/
 .vscode/
+
+# Trained weights and photos never belong here.
+*.pth
+*.pt
+*.jpg
